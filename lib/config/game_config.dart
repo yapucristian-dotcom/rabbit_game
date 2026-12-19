@@ -15,5 +15,10 @@ abstract final class GameConfig {
   static const int ticksInvulnerable = 90;
   static const int capturaGrande = 80;
   static const int maxJugadores = 4;
+
+  /// Tamaño visual en celdas. El tablero es estrecho en el celular.
+  static const double escalaConejo = 3.6;
+  static const double escalaJefe = 4.8;
+  static const double escalaGato = 3.4;
   static const int hostInputDelayTicksOnline = 4;
 }

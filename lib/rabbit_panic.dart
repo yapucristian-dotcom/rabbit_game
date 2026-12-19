@@ -10,4 +10,5 @@ export 'core/session/local_game_session.dart';
 export 'core/session/snapshot_game_session.dart';
 export 'game/audio/audio_settings.dart';
 export 'screens/game_screen.dart';
+export 'screens/rabbit_resultado_dialog.dart';
 export 'theme/rabbit_theme.dart';

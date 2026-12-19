@@ -8,11 +8,11 @@ import '../config/game_config.dart';
 import '../core/events/game_event.dart';
 import '../core/models/match_mode.dart';
 import '../core/session/game_session.dart';
-import '../core/session/local_game_session.dart';
 import '../game/audio/audio_settings.dart';
 import '../game/audio/sfx_controller.dart';
 import '../game/rabbit_flame_game.dart';
 import '../theme/rabbit_theme.dart';
+import 'rabbit_resultado_dialog.dart';
 
 class GameScreen extends StatefulWidget {
   const GameScreen({
@@ -22,6 +22,7 @@ class GameScreen extends StatefulWidget {
     this.slotLocal = 0,
     this.onSalir,
     this.textoSalir = 'Volver',
+    this.nombres = const [],
   });
 
   final GameSession sesion;
@@ -29,6 +30,7 @@ class GameScreen extends StatefulWidget {
   final int slotLocal;
   final VoidCallback? onSalir;
   final String textoSalir;
+  final List<String> nombres;
 
   @override
   State<GameScreen> createState() => _GameScreenState();
@@ -39,6 +41,7 @@ class _GameScreenState extends State<GameScreen> {
   final _sfx = SfxController();
   Timer? _reloj;
   final _foco = FocusNode();
+  bool _resultadoMostrado = false;
 
   @override
   void initState() {
@@ -46,12 +49,10 @@ class _GameScreenState extends State<GameScreen> {
     _juego = RabbitFlameGame(widget.sesion, comoPaquete: widget.comoPaquete);
     widget.sesion.addListener(_alCambiar);
     _sfx.preparar(comoPaquete: widget.comoPaquete).then((_) => _sfx.iniciarMusica());
-    if (widget.sesion is LocalGameSession) {
-      _reloj = Timer.periodic(
-        const Duration(milliseconds: 1000 ~/ GameConfig.ticksPorSegundo),
-        (_) => widget.sesion.apply(const TickPartida()),
-      );
-    }
+    _reloj = Timer.periodic(
+      const Duration(milliseconds: 1000 ~/ GameConfig.ticksPorSegundo),
+      (_) => widget.sesion.apply(const TickPartida()),
+    );
   }
 
   @override
@@ -68,6 +69,39 @@ class _GameScreenState extends State<GameScreen> {
     if (mounted) {
       setState(() {});
     }
+    _talVezMostrarResultado();
+  }
+
+  void _talVezMostrarResultado() {
+    if (_resultadoMostrado || widget.sesion.state.fase == FasePartida.jugando) {
+      return;
+    }
+    _resultadoMostrado = true;
+    _sfx.detenerMusica();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (dialogo) => RabbitResultadoDialog.desdeEstado(
+          estado: widget.sesion.state,
+          textoBoton: widget.textoSalir,
+          nombres: widget.nombres,
+          slotLocal: widget.slotLocal,
+          alCerrar: () {
+            Navigator.of(dialogo).pop();
+            final salir = widget.onSalir;
+            if (salir != null) {
+              salir();
+            } else if (mounted) {
+              Navigator.of(context).pop();
+            }
+          },
+        ),
+      );
+    });
   }
 
   void _dir(Direccion direccion) {
@@ -159,23 +193,7 @@ class _GameScreenState extends State<GameScreen> {
                   ],
                 ),
               ),
-              _Pad(onDir: _dir),
-              if (estado.fase != FasePartida.jugando)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                  child: Column(
-                    children: [
-                      Text(
-                        estado.fase == FasePartida.victoria ? '¡Nivel revelado!' : 'Se acabó la partida',
-                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
-                      ),
-                      TextButton(
-                        onPressed: widget.onSalir ?? () => Navigator.of(context).pop(),
-                        child: Text(widget.textoSalir),
-                      ),
-                    ],
-                  ),
-                ),
+              PadDireccion(onDir: _dir),
             ],
           ),
         ),
@@ -184,8 +202,8 @@ class _GameScreenState extends State<GameScreen> {
   }
 }
 
-class _Pad extends StatelessWidget {
-  const _Pad({required this.onDir});
+class PadDireccion extends StatelessWidget {
+  const PadDireccion({super.key, required this.onDir});
 
   final ValueChanged<Direccion> onDir;
 
@@ -193,25 +211,35 @@ class _Pad extends StatelessWidget {
   Widget build(BuildContext context) {
     Widget boton(IconData icono, Direccion dir) {
       return IconButton.filled(
-        onPressed: () => onDir(dir),
-        icon: Icon(icono),
-        style: IconButton.styleFrom(backgroundColor: RabbitTheme.lila),
+        onPressed: () {
+          HapticFeedback.lightImpact();
+          onDir(dir);
+        },
+        icon: Icon(icono, size: 38),
+        style: IconButton.styleFrom(
+          backgroundColor: RabbitTheme.lila,
+          minimumSize: const Size(68, 68),
+          fixedSize: const Size(68, 68),
+          padding: EdgeInsets.zero,
+        ),
       );
     }
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.only(bottom: 10),
       child: Column(
         children: [
           boton(Icons.keyboard_arrow_up_rounded, Direccion.arriba),
+          const SizedBox(height: 6),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               boton(Icons.keyboard_arrow_left_rounded, Direccion.izquierda),
-              const SizedBox(width: 48),
+              const SizedBox(width: 56),
               boton(Icons.keyboard_arrow_right_rounded, Direccion.derecha),
             ],
           ),
+          const SizedBox(height: 6),
           boton(Icons.keyboard_arrow_down_rounded, Direccion.abajo),
         ],
       ),

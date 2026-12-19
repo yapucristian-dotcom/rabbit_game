@@ -1,8 +1,13 @@
 import '../events/game_event.dart';
 import '../models/game_state.dart';
+import '../models/match_mode.dart';
+import '../models/player_state.dart';
+import '../models/territory_mask.dart';
+import '../systems/movement_system.dart';
+import '../systems/territory_system.dart';
 import 'game_session.dart';
 
-/// Cliente remoto: predice su dirección y reconcilia con el snapshot del anfitrión.
+/// Cliente remoto: predice su conejo al instante y reconcilia con el snapshot del anfitrión.
 class SnapshotGameSession implements GameSession {
   SnapshotGameSession({
     required GameState inicial,
@@ -14,6 +19,8 @@ class SnapshotGameSession implements GameSession {
   final void Function(GameEvent event)? onLocalInput;
   final List<void Function()> _oyentes = [];
   final List<CambiarDireccion> _pendientes = [];
+  final TerritorySystem _territorio = TerritorySystem();
+  late final MovementSystem _movimiento = MovementSystem(_territorio);
   GameState _estado;
   int _seq = 0;
   int _ultimoTick = -1;
@@ -36,7 +43,7 @@ class SnapshotGameSession implements GameSession {
         onLocalInput?.call(local);
         _avisar();
       case TickPartida():
-        break;
+        _predecirPaso();
       case PausarPartida():
         break;
       case ReiniciarPartida():
@@ -53,13 +60,65 @@ class SnapshotGameSession implements GameSession {
       return;
     }
     _ultimoTick = nuevo.tick;
+    final predicho = _jugadorLocal()?.copia();
+    final mascaraPredicha = _estado.mascara.copia();
     _estado = nuevo;
     final procesado = slotLocal < nuevo.ultimoSeq.length ? nuevo.ultimoSeq[slotLocal] : 0;
     _pendientes.removeWhere((item) => item.seq <= procesado);
+    if (_pendientes.isNotEmpty && predicho != null) {
+      _restaurarPrediccion(predicho, mascaraPredicha);
+    }
     for (final pendiente in _pendientes) {
       _pintarDireccion(pendiente);
     }
     _avisar();
+  }
+
+  void _predecirPaso() {
+    if (_estado.pausado || _estado.fase != FasePartida.jugando) {
+      return;
+    }
+    _estado.tick++;
+    final guardadas = [for (final jugador in _estado.jugadores) jugador.direccion];
+    for (final jugador in _estado.jugadores) {
+      if (jugador.slot != slotLocal) {
+        jugador.direccion = Direccion.ninguna;
+      }
+    }
+    _movimiento.mover(_estado);
+    for (var i = 0; i < _estado.jugadores.length; i++) {
+      if (_estado.jugadores[i].slot != slotLocal) {
+        _estado.jugadores[i].direccion = guardadas[i];
+      }
+    }
+    _avisar();
+  }
+
+  void _restaurarPrediccion(PlayerState predicho, TerritoryMask mascaraPredicha) {
+    final actual = _jugadorLocal();
+    if (actual == null || !actual.vivo || !predicho.vivo) {
+      return;
+    }
+    actual.x = predicho.x;
+    actual.y = predicho.y;
+    actual.trazando = predicho.trazando;
+    actual.pasosTrazo = predicho.pasosTrazo;
+    actual.direccion = predicho.direccion;
+    final marca = _estado.mascara.trazoDe(slotLocal);
+    for (var i = 0; i < mascaraPredicha.celdas.length; i++) {
+      if (mascaraPredicha.celdas[i] == marca) {
+        _estado.mascara.celdas[i] = marca;
+      }
+    }
+  }
+
+  PlayerState? _jugadorLocal() {
+    for (final jugador in _estado.jugadores) {
+      if (jugador.slot == slotLocal) {
+        return jugador;
+      }
+    }
+    return null;
   }
 
   void _pintarDireccion(CambiarDireccion event) {

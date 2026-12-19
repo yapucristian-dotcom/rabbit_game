@@ -116,7 +116,7 @@ class RabbitFlameGame extends FlameGame {
         jugador.y,
         ancho,
         alto,
-        1.8,
+        GameConfig.escalaConejo,
       );
     }
   }
@@ -128,7 +128,15 @@ class RabbitFlameGame extends FlameGame {
         TipoEnemigo.flotante => GameAssets.flotante,
         TipoEnemigo.chispa => GameAssets.chispa,
       };
-      _sprite(canvas, ruta, enemigo.x, enemigo.y, ancho, alto, enemigo.tipo == TipoEnemigo.jefe ? 2.4 : 1.7);
+      _sprite(
+        canvas,
+        ruta,
+        enemigo.x,
+        enemigo.y,
+        ancho,
+        alto,
+        enemigo.tipo == TipoEnemigo.jefe ? GameConfig.escalaJefe : GameConfig.escalaGato,
+      );
     }
   }
 
@@ -160,13 +168,14 @@ class RabbitFlameGame extends FlameGame {
     final celdaW = ancho / GameConfig.columnas;
     final celdaH = alto / GameConfig.filas;
     final lado = celdaW * escala * 2.2;
-    final cx = (x + 0.5) * celdaW;
-    final cy = (y + 0.5) * celdaH;
+    final mitad = lado / 2;
+    final cx = ((x + 0.5) * celdaW).clamp(mitad, ancho - mitad);
+    final cy = ((y + 0.5) * celdaH).clamp(mitad, alto - mitad);
     canvas.drawImageRect(
       imagen,
       Rect.fromLTWH(0, 0, imagen.width.toDouble(), imagen.height.toDouble()),
       Rect.fromCenter(center: Offset(cx, cy), width: lado, height: lado),
-      Paint()..filterQuality = FilterQuality.none,
+      Paint()..filterQuality = FilterQuality.medium,
     );
   }
 }

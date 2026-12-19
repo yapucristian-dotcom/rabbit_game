@@ -26,6 +26,33 @@ void main() {
     expect(jugador.vidas, GameConfig.vidasIniciales);
   });
 
+  test('Un gato junto al trazo quita una vida', () {
+    final sesion = _sesion();
+    final jugador = sesion.state.jugadores.first;
+    final jefe = sesion.state.enemigos.first;
+    jugador.x = 20;
+    jugador.y = 40;
+    jugador.trazando = true;
+    jugador.direccion = Direccion.ninguna;
+    for (var y = 40; y <= 46; y++) {
+      sesion.state.mascara.poner(20, y, sesion.state.mascara.trazoDe(0));
+    }
+    jefe.x = 21;
+    jefe.y = 43;
+    jefe.dx = -1;
+    jefe.dy = 0;
+    sesion.state.enemigos[1].x = 50;
+    sesion.state.enemigos[1].y = 80;
+    sesion.state.enemigos[2].x = 8;
+    sesion.state.enemigos[2].y = 0;
+
+    sesion.apply(const TickPartida());
+
+    expect(jugador.vidas, GameConfig.vidasIniciales - 1);
+    expect(jugador.trazando, isFalse);
+    expect(sesion.state.mascara.esTrazo(20, 43), isFalse);
+  });
+
   test('Sin escudo, un golpe quita una vida y borra el trazo', () {
     final sesion = _sesion();
     final jugador = sesion.state.jugadores.first;
@@ -72,6 +99,17 @@ void main() {
     expect(sesion.state.ultimoSeq[0], 1);
   });
 
+  test('La jugada remota entra sin el retraso del anfitrión', () {
+    final sesion = LocalGameSession(
+      asientos: const [AsientoPartida(slot: 0), AsientoPartida(slot: 1)],
+      hostInputDelayTicks: 3,
+      semilla: 7,
+    );
+    sesion.applyRemote(const CambiarDireccion(slot: 1, direccion: Direccion.abajo, seq: 1));
+    expect(sesion.state.jugadores[1].direccion, Direccion.abajo);
+    expect(sesion.state.ultimoSeq[1], 1);
+  });
+
   test('Un trazo cerrado revela territorio', () {
     final sesion = _sesion();
     sesion.apply(const CambiarDireccion(slot: 0, direccion: Direccion.arriba));
@@ -105,5 +143,20 @@ void main() {
 
     remoto.applySnapshot(viejo);
     expect(remoto.state.tick, local.state.tick);
+  });
+
+  test('El invitado mueve su conejo antes del snapshot', () {
+    final local = _sesion();
+    final remoto = SnapshotGameSession(inicial: local.state, slotLocal: 0);
+    final xInicial = remoto.state.jugadores.first.x;
+    remoto.apply(const CambiarDireccion(slot: 0, direccion: Direccion.izquierda));
+    for (var i = 0; i < GameConfig.ticksPorPaso; i++) {
+      remoto.apply(const TickPartida());
+    }
+    expect(remoto.state.jugadores.first.x, xInicial - 1);
+
+    remoto.applySnapshot(local.state.toJson());
+    expect(remoto.state.jugadores.first.x, xInicial - 1);
+    expect(remoto.state.jugadores.first.direccion, Direccion.izquierda);
   });
 }

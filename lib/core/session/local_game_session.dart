@@ -104,7 +104,7 @@ class LocalGameSession implements GameSession {
   void _aplicar(GameEvent event, {required bool remoto}) {
     switch (event) {
       case CambiarDireccion():
-        if (hostInputDelayTicks > 0) {
+        if (hostInputDelayTicks > 0 && !remoto) {
           _cola.add(_EntradaRetrasada(event, _estado.tick + hostInputDelayTicks));
         } else {
           _direccion(event);
