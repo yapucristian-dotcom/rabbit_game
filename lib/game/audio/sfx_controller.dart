@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flame_audio/flame_audio.dart';
 
 import '../../core/models/game_state.dart';
@@ -56,10 +58,8 @@ class SfxController {
     if (estado.items.length < previo.items.length) {
       _tocar(GameAssets.sfxItem);
     }
-    for (var i = 0; i < estado.jugadores.length && i < previo.jugadores.length; i++) {
-      if (estado.jugadores[i].vidas < previo.jugadores[i].vidas) {
-        _tocar(GameAssets.sfxGolpe);
-      }
+    if (perdioVida(previo, estado)) {
+      _tocar(GameAssets.sfxGolpe, volume: 1);
     }
     if (estado.fase != previo.fase && estado.fase == FasePartida.victoria) {
       _tocar(GameAssets.sfxGanar);
@@ -69,12 +69,26 @@ class SfxController {
     }
   }
 
+  /// True si algún conejo tiene menos vidas que en el estado anterior.
+  static bool perdioVida(GameState previo, GameState estado) {
+    for (final jugador in estado.jugadores) {
+      for (final anterior in previo.jugadores) {
+        if (anterior.slot == jugador.slot && jugador.vidas < anterior.vidas) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
   void tocarTap() => _tocar(GameAssets.sfxTap);
 
-  void _tocar(String archivo) {
+  void _tocar(String archivo, {double volume = 0.7}) {
     if (AudioSettings.instance.muted) {
       return;
     }
-    FlameAudio.play(archivo, volume: 0.7);
+    try {
+      unawaited(FlameAudio.play(archivo, volume: volume));
+    } catch (_) {}
   }
 }

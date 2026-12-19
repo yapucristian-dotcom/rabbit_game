@@ -48,7 +48,11 @@ class _GameScreenState extends State<GameScreen> {
   @override
   void initState() {
     super.initState();
-    _juego = RabbitFlameGame(widget.sesion, comoPaquete: widget.comoPaquete);
+    _juego = RabbitFlameGame(
+      widget.sesion,
+      comoPaquete: widget.comoPaquete,
+      slotLocal: widget.slotLocal,
+    );
     widget.sesion.addListener(_alCambiar);
     _sfx.preparar(comoPaquete: widget.comoPaquete).then((_) => _sfx.iniciarMusica());
     _reloj = Timer.periodic(

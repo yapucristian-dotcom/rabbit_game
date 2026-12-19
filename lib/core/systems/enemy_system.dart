@@ -52,18 +52,15 @@ class EnemySystem {
       (-1, 0),
       (0, -1),
     ];
-    bool sirve(int x, int y) {
-      if (!mascara.esSegura(x, y)) {
-        return false;
+    bool sirve(int x, int y) => mascara.esBordePendiente(x, y);
+
+    if (!sirve(enemigo.x, enemigo.y)) {
+      final borde = mascara.celdaBordePendienteCercana(enemigo.x, enemigo.y);
+      if (borde != null) {
+        enemigo.x = borde.$1;
+        enemigo.y = borde.$2;
       }
-      return mascara.esCubierta(x + 1, y) ||
-          mascara.esCubierta(x - 1, y) ||
-          mascara.esCubierta(x, y + 1) ||
-          mascara.esCubierta(x, y - 1) ||
-          x == 0 ||
-          y == 0 ||
-          x == mascara.columnas - 1 ||
-          y == mascara.filas - 1;
+      return;
     }
 
     final frenteX = enemigo.x + enemigo.dx;

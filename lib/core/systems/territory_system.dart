@@ -24,11 +24,11 @@ class TerritorySystem {
   void _reubicarEnemigos(GameState estado) {
     for (final enemigo in estado.enemigos) {
       if (enemigo.tipo == TipoEnemigo.chispa) {
-        if (!estado.mascara.esSegura(enemigo.x, enemigo.y)) {
-          final segura = estado.mascara.celdaSeguraCercana(enemigo.x, enemigo.y);
-          if (segura != null) {
-            enemigo.x = segura.$1;
-            enemigo.y = segura.$2;
+        if (!estado.mascara.esBordePendiente(enemigo.x, enemigo.y)) {
+          final borde = estado.mascara.celdaBordePendienteCercana(enemigo.x, enemigo.y);
+          if (borde != null) {
+            enemigo.x = borde.$1;
+            enemigo.y = borde.$2;
           }
         }
         continue;

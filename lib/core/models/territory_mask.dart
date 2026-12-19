@@ -34,6 +34,24 @@ class TerritoryMask {
 
   bool esCubierta(int x, int y) => dentro(x, y) && en(x, y) == cubierta;
 
+  /// Borde seguro que todavía toca zona cubierta: lo que falta por revelar.
+  bool esBordePendiente(int x, int y) {
+    if (!esSegura(x, y)) {
+      return false;
+    }
+    for (var dy = -1; dy <= 1; dy++) {
+      for (var dx = -1; dx <= 1; dx++) {
+        if (dx == 0 && dy == 0) {
+          continue;
+        }
+        if (esCubierta(x + dx, y + dy)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
   bool esTrazo(int x, int y) => dentro(x, y) && en(x, y) >= 2;
 
   int trazoDe(int slot) => 2 + slot;
@@ -150,6 +168,24 @@ class TerritoryMask {
           final nx = x + dx;
           final ny = y + dy;
           if (esSegura(nx, ny)) {
+            return (nx, ny);
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  (int, int)? celdaBordePendienteCercana(int x, int y) {
+    for (var radio = 0; radio < columnas + filas; radio++) {
+      for (var dy = -radio; dy <= radio; dy++) {
+        for (var dx = -radio; dx <= radio; dx++) {
+          if (dx.abs() != radio && dy.abs() != radio) {
+            continue;
+          }
+          final nx = x + dx;
+          final ny = y + dy;
+          if (esBordePendiente(nx, ny)) {
             return (nx, ny);
           }
         }

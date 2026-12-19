@@ -2,12 +2,18 @@ import '../events/game_event.dart';
 import '../models/game_state.dart';
 import '../models/match_mode.dart';
 import '../models/player_state.dart';
-import '../models/territory_mask.dart';
 import '../systems/movement_system.dart';
 import '../systems/territory_system.dart';
 import 'game_session.dart';
 
-/// Cliente remoto: predice su conejo al instante y reconcilia con el snapshot del anfitrión.
+class _InputLocal {
+  _InputLocal(this.evento, this.tick);
+
+  final CambiarDireccion evento;
+  final int tick;
+}
+
+/// Cliente remoto: predice su conejo y reconcilia re-simulando desde el snapshot.
 class SnapshotGameSession implements GameSession {
   SnapshotGameSession({
     required GameState inicial,
@@ -18,12 +24,15 @@ class SnapshotGameSession implements GameSession {
   final int slotLocal;
   final void Function(GameEvent event)? onLocalInput;
   final List<void Function()> _oyentes = [];
-  final List<CambiarDireccion> _pendientes = [];
+  final List<_InputLocal> _pendientes = [];
   final TerritorySystem _territorio = TerritorySystem();
   late final MovementSystem _movimiento = MovementSystem(_territorio);
   GameState _estado;
   int _seq = 0;
   int _ultimoTick = -1;
+
+  /// True si el último snapshot corrigió vidas, vivo o un desvío grande.
+  bool correccionDura = false;
 
   @override
   GameState get state => _estado;
@@ -39,7 +48,7 @@ class SnapshotGameSession implements GameSession {
           seq: _seq,
         );
         _pintarDireccion(local);
-        _pendientes.add(local);
+        _pendientes.add(_InputLocal(local, _estado.tick));
         onLocalInput?.call(local);
         _avisar();
       case TickPartida():
@@ -55,26 +64,25 @@ class SnapshotGameSession implements GameSession {
   void applyRemote(GameEvent event) {}
 
   void applySnapshot(Map<String, dynamic> json) {
-    final nuevo = GameState.fromJson(json);
+    final copia = Map<String, dynamic>.from(json);
+    if (copia['mascara'] is! String) {
+      copia['mascara'] = _estado.toJson()['mascara'];
+    }
+    final nuevo = GameState.fromJson(copia);
     if (nuevo.tick <= _ultimoTick) {
       return;
     }
     _ultimoTick = nuevo.tick;
     final tickLocal = _estado.tick;
     final predicho = _jugadorLocal()?.copia();
-    final mascaraPredicha = _estado.mascara.copia();
     _estado = nuevo;
+    final procesado = slotLocal < nuevo.ultimoSeq.length ? nuevo.ultimoSeq[slotLocal] : 0;
+    _pendientes.removeWhere((item) => item.evento.seq <= procesado);
     if (tickLocal > _estado.tick) {
+      _reSimular(tickLocal);
       _estado.tick = tickLocal;
     }
-    final procesado = slotLocal < nuevo.ultimoSeq.length ? nuevo.ultimoSeq[slotLocal] : 0;
-    _pendientes.removeWhere((item) => item.seq <= procesado);
-    if (predicho != null && _conservarPrediccion(predicho)) {
-      _restaurarPrediccion(predicho, mascaraPredicha);
-    }
-    for (final pendiente in _pendientes) {
-      _pintarDireccion(pendiente);
-    }
+    _reconciliar(predicho);
     _avisar();
   }
 
@@ -83,6 +91,33 @@ class SnapshotGameSession implements GameSession {
       return;
     }
     _estado.tick++;
+    _moverSoloLocal();
+    _avisar();
+  }
+
+  void _reSimular(int tickLocal) {
+    _aplicarInputsHasta(_estado.tick);
+    while (_estado.tick < tickLocal) {
+      if (_estado.pausado || _estado.fase != FasePartida.jugando) {
+        _estado.tick = tickLocal;
+        break;
+      }
+      _estado.tick++;
+      _aplicarInputsHasta(_estado.tick - 1);
+      _moverSoloLocal();
+    }
+    _aplicarInputsHasta(tickLocal);
+  }
+
+  void _aplicarInputsHasta(int tick) {
+    for (final input in _pendientes) {
+      if (input.tick <= tick) {
+        _pintarDireccion(input.evento);
+      }
+    }
+  }
+
+  void _moverSoloLocal() {
     final guardadas = [for (final jugador in _estado.jugadores) jugador.direccion];
     for (final jugador in _estado.jugadores) {
       if (jugador.slot != slotLocal) {
@@ -95,41 +130,30 @@ class SnapshotGameSession implements GameSession {
         _estado.jugadores[i].direccion = guardadas[i];
       }
     }
-    _avisar();
   }
 
-  /// El snapshot llega atrasado: si el conejo local va un poco adelante y sigue
-  /// vivo, se queda en la predicción para no frenarlo en cada paquete.
-  bool _conservarPrediccion(PlayerState predicho) {
+  /// Conserva la predicción si el host no cambió vida y el desvío es pequeño.
+  void _reconciliar(PlayerState? predicho) {
+    correccionDura = false;
     final actual = _jugadorLocal();
-    if (actual == null || !actual.vivo || !predicho.vivo) {
-      return false;
+    if (predicho == null || actual == null) {
+      correccionDura = true;
+      return;
     }
-    if (actual.vidas != predicho.vidas) {
-      return false;
+    if (actual.vidas != predicho.vidas || actual.vivo != predicho.vivo) {
+      correccionDura = true;
+      return;
     }
     final dist = (predicho.x - actual.x).abs() + (predicho.y - actual.y).abs();
-    if (dist == 0) {
-      return _pendientes.isNotEmpty;
-    }
-    return dist <= 3;
-  }
-
-  void _restaurarPrediccion(PlayerState predicho, TerritoryMask mascaraPredicha) {
-    final actual = _jugadorLocal();
-    if (actual == null || !actual.vivo || !predicho.vivo) {
+    if (dist > 6) {
+      correccionDura = true;
       return;
     }
     actual.x = predicho.x;
     actual.y = predicho.y;
-    actual.trazando = predicho.trazando;
-    actual.pasosTrazo = predicho.pasosTrazo;
     actual.direccion = predicho.direccion;
-    final marca = _estado.mascara.trazoDe(slotLocal);
-    for (var i = 0; i < mascaraPredicha.celdas.length; i++) {
-      if (mascaraPredicha.celdas[i] == marca) {
-        _estado.mascara.celdas[i] = marca;
-      }
+    if (actual.trazando == predicho.trazando) {
+      actual.pasosTrazo = predicho.pasosTrazo;
     }
   }
 

@@ -8,6 +8,23 @@ void main() {
     expect(mascara.esSegura(0, 0), isTrue);
     expect(mascara.esCubierta(10, 10), isTrue);
     expect(mascara.porcentajeRevelado(), 0);
+    expect(mascara.esBordePendiente(8, 0), isTrue);
+    expect(mascara.esBordePendiente(0, 0), isTrue);
+  });
+
+  test('Un borde ya revelado deja de ser borde pendiente', () {
+    final mascara = TerritoryMask();
+    for (var y = 1; y <= 10; y++) {
+      for (var x = 1; x < mascara.columnas - 1; x++) {
+        mascara.poner(x, y, TerritoryMask.segura);
+      }
+    }
+    expect(mascara.esBordePendiente(8, 0), isFalse);
+    expect(mascara.esBordePendiente(8, 10), isTrue);
+    final cercano = mascara.celdaBordePendienteCercana(8, 0);
+    expect(cercano, isNotNull);
+    expect(mascara.esBordePendiente(cercano!.$1, cercano.$2), isTrue);
+    expect(cercano.$2, 10);
   });
 
   test('Cerrar un trazo revela el lado sin el jefe', () {

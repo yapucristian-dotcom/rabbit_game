@@ -52,7 +52,7 @@ New-Item -ItemType Directory -Force -Path $audio | Out-Null
 Write-Wav (Join-Path $audio 'sfx_tap.wav') (Tone 660 0.08 0.35)
 Write-Wav (Join-Path $audio 'sfx_captura.wav') (Join-Tones @((Tone 523 0.08 0.4), (Tone 784 0.12 0.4)))
 Write-Wav (Join-Path $audio 'sfx_item.wav') (Join-Tones @((Tone 880 0.07 0.35), (Tone 1174 0.1 0.35)))
-Write-Wav (Join-Path $audio 'sfx_golpe.wav') (Join-Tones @((Tone 220 0.1 0.45), (Tone 165 0.14 0.4)))
+Write-Wav (Join-Path $audio 'sfx_golpe.wav') (Join-Tones @((Tone 988 0.07 0.78), (Tone 740 0.07 0.72), (Tone 988 0.1 0.8)))
 Write-Wav (Join-Path $audio 'sfx_ganar.wav') (Join-Tones @((Tone 523 0.1 0.4), (Tone 659 0.1 0.4), (Tone 784 0.18 0.4)))
 Write-Wav (Join-Path $audio 'sfx_perder.wav') (Join-Tones @((Tone 392 0.12 0.4), (Tone 330 0.12 0.35), (Tone 262 0.2 0.35)))
 Write-Output 'audio listo'

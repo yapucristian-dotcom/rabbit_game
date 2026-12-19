@@ -71,6 +71,27 @@ void main() {
     expect(plomos[0].x == plomos[1].x && plomos[0].y == plomos[1].y, isFalse);
   });
 
+  test('El gato negro deja el borde ya revelado y sigue el pendiente', () {
+    final sesion = _sesion();
+    final chispa = sesion.state.enemigos.firstWhere((e) => e.tipo == TipoEnemigo.chispa);
+    expect(sesion.state.mascara.esBordePendiente(chispa.x, chispa.y), isTrue);
+
+    for (var y = 1; y <= 12; y++) {
+      for (var x = 1; x < sesion.state.mascara.columnas - 1; x++) {
+        sesion.state.mascara.poner(x, y, 1);
+      }
+    }
+    expect(sesion.state.mascara.esBordePendiente(8, 0), isFalse);
+
+    for (var i = 0; i < GameConfig.ticksPorPasoChispa; i++) {
+      sesion.apply(const TickPartida());
+    }
+
+    expect(chispa.y, greaterThan(0));
+    expect(sesion.state.mascara.esBordePendiente(chispa.x, chispa.y), isTrue);
+    expect(sesion.state.mascara.esCubierta(chispa.x, chispa.y), isFalse);
+  });
+
   test('El gato negro mira hacia donde corre', () {
     final sesion = _sesion();
     final chispa = sesion.state.enemigos.firstWhere((e) => e.tipo == TipoEnemigo.chispa);
@@ -213,5 +234,111 @@ void main() {
     remoto.applySnapshot(local.state.toJson());
     expect(remoto.state.jugadores.first.x, xInicial - 1);
     expect(remoto.state.jugadores.first.direccion, Direccion.izquierda);
+  });
+
+  test('Un snapshot atrasado 6 a 10 celdas no hace retroceder al invitado', () {
+    final local = LocalGameSession(
+      asientos: const [AsientoPartida(slot: 0), AsientoPartida(slot: 1)],
+      semilla: 7,
+    );
+    final remoto = SnapshotGameSession(inicial: local.state, slotLocal: 1);
+    final inicio = remoto.state.jugadores[1].y;
+    remoto.apply(const CambiarDireccion(slot: 1, direccion: Direccion.abajo));
+    for (var i = 0; i < GameConfig.ticksPorPaso * 8; i++) {
+      remoto.apply(const TickPartida());
+    }
+    expect(remoto.state.jugadores[1].y, inicio + 8);
+
+    local.applyRemote(const CambiarDireccion(slot: 1, direccion: Direccion.abajo, seq: 1));
+    for (var i = 0; i < GameConfig.ticksPorPaso; i++) {
+      local.apply(const TickPartida());
+    }
+    expect(inicio + 8 - local.state.jugadores[1].y, greaterThanOrEqualTo(6));
+
+    remoto.applySnapshot(local.state.toJson());
+    expect(remoto.state.jugadores[1].y, inicio + 8);
+    expect(remoto.state.tick, GameConfig.ticksPorPaso * 8);
+  });
+
+  test('El snapshot atrasado respeta el giro y la velocidad', () {
+    final local = LocalGameSession(
+      asientos: const [AsientoPartida(slot: 0), AsientoPartida(slot: 1)],
+      semilla: 7,
+    );
+    local.state.jugadores[1].velocidadHasta = 9999;
+    final remoto = SnapshotGameSession(inicial: local.state, slotLocal: 1);
+    remoto.state.jugadores[1].velocidadHasta = 9999;
+    final inicioX = remoto.state.jugadores[1].x;
+    final inicioY = remoto.state.jugadores[1].y;
+
+    remoto.apply(const CambiarDireccion(slot: 1, direccion: Direccion.abajo));
+    for (var i = 0; i < GameConfig.ticksPorPasoRapido * 4; i++) {
+      remoto.apply(const TickPartida());
+    }
+    remoto.apply(const CambiarDireccion(slot: 1, direccion: Direccion.izquierda));
+    for (var i = 0; i < GameConfig.ticksPorPasoRapido * 4; i++) {
+      remoto.apply(const TickPartida());
+    }
+    expect(remoto.state.jugadores[1].y, inicioY + 4);
+    expect(remoto.state.jugadores[1].x, inicioX - 4);
+
+    local.applyRemote(const CambiarDireccion(slot: 1, direccion: Direccion.abajo, seq: 1));
+    for (var i = 0; i < GameConfig.ticksPorPasoRapido * 2; i++) {
+      local.apply(const TickPartida());
+    }
+    remoto.applySnapshot(local.state.toJson());
+    expect(remoto.state.jugadores[1].y, inicioY + 4);
+    expect(remoto.state.jugadores[1].x, inicioX - 4);
+    expect(remoto.state.jugadores[1].direccion, Direccion.izquierda);
+  });
+
+  test('Si el host quita una vida al invitado, se acepta la corrección', () {
+    final local = LocalGameSession(
+      asientos: const [AsientoPartida(slot: 0), AsientoPartida(slot: 1)],
+      semilla: 7,
+    );
+    final remoto = SnapshotGameSession(inicial: local.state, slotLocal: 1);
+    remoto.apply(const CambiarDireccion(slot: 1, direccion: Direccion.abajo));
+    for (var i = 0; i < GameConfig.ticksPorPaso * 3; i++) {
+      remoto.apply(const TickPartida());
+    }
+    expect(remoto.state.jugadores[1].vidas, GameConfig.vidasIniciales);
+
+    final invitadoHost = local.state.jugadores[1];
+    invitadoHost.trazando = true;
+    CollisionSystem(MovementSystem(TerritorySystem())).golpear(local.state, invitadoHost);
+    local.apply(const TickPartida());
+    remoto.applySnapshot(local.state.toJson());
+
+    expect(remoto.state.jugadores[1].vidas, GameConfig.vidasIniciales - 1);
+    expect(remoto.correccionDura, isTrue);
+  });
+
+  test('Un trazo cerrado o borrado por el host no reaparece', () {
+    final local = LocalGameSession(
+      asientos: const [AsientoPartida(slot: 0), AsientoPartida(slot: 1)],
+      semilla: 7,
+    );
+    final remoto = SnapshotGameSession(inicial: local.state, slotLocal: 1);
+    remoto.apply(const CambiarDireccion(slot: 1, direccion: Direccion.abajo));
+    for (var i = 0; i < GameConfig.ticksPorPaso * 6; i++) {
+      remoto.apply(const TickPartida());
+    }
+    expect(remoto.state.jugadores[1].trazando, isTrue);
+    final marca = remoto.state.mascara.trazoDe(1);
+    expect(remoto.state.mascara.celdas.contains(marca), isTrue);
+
+    local.applyRemote(const CambiarDireccion(slot: 1, direccion: Direccion.abajo, seq: 1));
+    for (var i = 0; i < GameConfig.ticksPorPaso * 6; i++) {
+      local.apply(const TickPartida());
+    }
+    final invitadoHost = local.state.jugadores[1];
+    CollisionSystem(MovementSystem(TerritorySystem())).golpear(local.state, invitadoHost);
+    local.apply(const TickPartida());
+    expect(local.state.mascara.celdas.contains(marca), isFalse);
+
+    remoto.applySnapshot(local.state.toJson());
+    expect(remoto.state.mascara.celdas.contains(marca), isFalse);
+    expect(remoto.state.jugadores[1].trazando, isFalse);
   });
 }
