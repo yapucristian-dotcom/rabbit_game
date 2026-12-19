@@ -46,6 +46,8 @@ class RabbitFlameGame extends FlameGame {
     final ancho = size.x;
     final alto = size.y;
     final destino = Rect.fromLTWH(0, 0, ancho, alto);
+    canvas.save();
+    canvas.clipRect(destino);
     if (_revelado != null) {
       canvas.drawImageRect(
         _revelado!,
@@ -59,6 +61,27 @@ class RabbitFlameGame extends FlameGame {
     _pintarItems(canvas, estado, ancho, alto);
     _pintarEnemigos(canvas, estado, ancho, alto);
     _pintarJugadores(canvas, estado, ancho, alto);
+    canvas.restore();
+  }
+
+  /// El conejo pisa la celda: los pies quedan en el centro del trazo.
+  static Rect rectanguloSprite({
+    required int x,
+    required int y,
+    required double ancho,
+    required double alto,
+    required double escala,
+    bool piesEnCelda = false,
+  }) {
+    final celdaW = ancho / GameConfig.columnas;
+    final celdaH = alto / GameConfig.filas;
+    final lado = celdaW * escala * 2.2;
+    final cx = (x + 0.5) * celdaW;
+    final cy = (y + 0.5) * celdaH;
+    if (piesEnCelda) {
+      return Rect.fromLTWH(cx - lado / 2, cy - lado, lado, lado);
+    }
+    return Rect.fromCenter(center: Offset(cx, cy), width: lado, height: lado);
   }
 
   void _pintarTapa(Canvas canvas, GameState estado, Rect destino) {
@@ -117,6 +140,7 @@ class RabbitFlameGame extends FlameGame {
         ancho,
         alto,
         GameConfig.escalaConejo,
+        piesEnCelda: true,
       );
     }
   }
@@ -136,6 +160,8 @@ class RabbitFlameGame extends FlameGame {
         ancho,
         alto,
         enemigo.tipo == TipoEnemigo.jefe ? GameConfig.escalaJefe : GameConfig.escalaGato,
+        piesEnCelda: true,
+        espejo: enemigo.tipo == TipoEnemigo.chispa && enemigo.mira < 0,
       );
     }
   }
@@ -159,23 +185,34 @@ class RabbitFlameGame extends FlameGame {
     int y,
     double ancho,
     double alto,
-    double escala,
-  ) {
+    double escala, {
+    bool piesEnCelda = false,
+    bool espejo = false,
+  }) {
     final imagen = _sprites[ruta];
     if (imagen == null) {
       return;
     }
-    final celdaW = ancho / GameConfig.columnas;
-    final celdaH = alto / GameConfig.filas;
-    final lado = celdaW * escala * 2.2;
-    final mitad = lado / 2;
-    final cx = ((x + 0.5) * celdaW).clamp(mitad, ancho - mitad);
-    final cy = ((y + 0.5) * celdaH).clamp(mitad, alto - mitad);
+    final destino = rectanguloSprite(
+      x: x,
+      y: y,
+      ancho: ancho,
+      alto: alto,
+      escala: escala,
+      piesEnCelda: piesEnCelda,
+    );
+    canvas.save();
+    if (espejo) {
+      canvas.translate(destino.center.dx, destino.center.dy);
+      canvas.scale(-1, 1);
+      canvas.translate(-destino.center.dx, -destino.center.dy);
+    }
     canvas.drawImageRect(
       imagen,
       Rect.fromLTWH(0, 0, imagen.width.toDouble(), imagen.height.toDouble()),
-      Rect.fromCenter(center: Offset(cx, cy), width: lado, height: lado),
+      destino,
       Paint()..filterQuality = FilterQuality.medium,
     );
+    canvas.restore();
   }
 }

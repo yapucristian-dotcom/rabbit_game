@@ -42,6 +42,8 @@ class _GameScreenState extends State<GameScreen> {
   Timer? _reloj;
   final _foco = FocusNode();
   bool _resultadoMostrado = false;
+  DateTime? _ultimoPulso;
+  String _hud = '';
 
   @override
   void initState() {
@@ -51,7 +53,7 @@ class _GameScreenState extends State<GameScreen> {
     _sfx.preparar(comoPaquete: widget.comoPaquete).then((_) => _sfx.iniciarMusica());
     _reloj = Timer.periodic(
       const Duration(milliseconds: 1000 ~/ GameConfig.ticksPorSegundo),
-      (_) => widget.sesion.apply(const TickPartida()),
+      (_) => _pulsar(),
     );
   }
 
@@ -64,9 +66,34 @@ class _GameScreenState extends State<GameScreen> {
     super.dispose();
   }
 
+  void _pulsar() {
+    const pasoMs = 1000 ~/ GameConfig.ticksPorSegundo;
+    final ahora = DateTime.now();
+    _ultimoPulso ??= ahora;
+    var pasos = ahora.difference(_ultimoPulso!).inMilliseconds ~/ pasoMs;
+    if (pasos <= 0) {
+      return;
+    }
+    if (pasos > 4) {
+      pasos = 4;
+    }
+    _ultimoPulso = _ultimoPulso!.add(Duration(milliseconds: pasos * pasoMs));
+    for (var i = 0; i < pasos; i++) {
+      widget.sesion.apply(const TickPartida());
+    }
+  }
+
   void _alCambiar() {
     _sfx.mirar(widget.sesion.state);
-    if (mounted) {
+    final estado = widget.sesion.state;
+    final hud = [
+      estado.fase.name,
+      estado.porcentaje.toStringAsFixed(0),
+      estado.segundosRestantes,
+      for (final jugador in estado.jugadores) '${jugador.vidas}:${jugador.vivo}:${jugador.porcentaje.toStringAsFixed(0)}',
+    ].join('|');
+    if (mounted && hud != _hud) {
+      _hud = hud;
       setState(() {});
     }
     _talVezMostrarResultado();

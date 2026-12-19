@@ -71,6 +71,7 @@ class EnemySystem {
     if (sirve(frenteX, frenteY)) {
       enemigo.x = frenteX;
       enemigo.y = frenteY;
+      enemigo.mirarSegunPaso();
       return;
     }
     for (final dir in dirs) {
@@ -81,10 +82,12 @@ class EnemySystem {
         enemigo.dy = dir.$2;
         enemigo.x = nx;
         enemigo.y = ny;
+        enemigo.mirarSegunPaso();
         return;
       }
     }
     enemigo.dx = -enemigo.dx;
     enemigo.dy = -enemigo.dy;
+    enemigo.mirarSegunPaso();
   }
 }

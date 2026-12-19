@@ -56,16 +56,20 @@ class SnapshotGameSession implements GameSession {
 
   void applySnapshot(Map<String, dynamic> json) {
     final nuevo = GameState.fromJson(json);
-    if (nuevo.tick < _ultimoTick) {
+    if (nuevo.tick <= _ultimoTick) {
       return;
     }
     _ultimoTick = nuevo.tick;
+    final tickLocal = _estado.tick;
     final predicho = _jugadorLocal()?.copia();
     final mascaraPredicha = _estado.mascara.copia();
     _estado = nuevo;
+    if (tickLocal > _estado.tick) {
+      _estado.tick = tickLocal;
+    }
     final procesado = slotLocal < nuevo.ultimoSeq.length ? nuevo.ultimoSeq[slotLocal] : 0;
     _pendientes.removeWhere((item) => item.seq <= procesado);
-    if (_pendientes.isNotEmpty && predicho != null) {
+    if (predicho != null && _conservarPrediccion(predicho)) {
       _restaurarPrediccion(predicho, mascaraPredicha);
     }
     for (final pendiente in _pendientes) {
@@ -92,6 +96,23 @@ class SnapshotGameSession implements GameSession {
       }
     }
     _avisar();
+  }
+
+  /// El snapshot llega atrasado: si el conejo local va un poco adelante y sigue
+  /// vivo, se queda en la predicción para no frenarlo en cada paquete.
+  bool _conservarPrediccion(PlayerState predicho) {
+    final actual = _jugadorLocal();
+    if (actual == null || !actual.vivo || !predicho.vivo) {
+      return false;
+    }
+    if (actual.vidas != predicho.vidas) {
+      return false;
+    }
+    final dist = (predicho.x - actual.x).abs() + (predicho.y - actual.y).abs();
+    if (dist == 0) {
+      return _pendientes.isNotEmpty;
+    }
+    return dist <= 3;
   }
 
   void _restaurarPrediccion(PlayerState predicho, TerritoryMask mascaraPredicha) {

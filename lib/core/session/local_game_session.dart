@@ -80,6 +80,7 @@ class LocalGameSession implements GameSession {
       enemigos: [
         EnemyState(tipo: TipoEnemigo.jefe, x: 30, y: 50, dx: 1, dy: 1),
         EnemyState(tipo: TipoEnemigo.flotante, x: 44, y: 70, dx: -1, dy: 1),
+        EnemyState(tipo: TipoEnemigo.flotante, x: 18, y: 36, dx: 1, dy: -1),
         EnemyState(tipo: TipoEnemigo.chispa, x: 8, y: 0, dx: 1, dy: 0),
       ],
       items: [],

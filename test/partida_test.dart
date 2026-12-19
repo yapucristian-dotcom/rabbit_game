@@ -41,10 +41,10 @@ void main() {
     jefe.y = 43;
     jefe.dx = -1;
     jefe.dy = 0;
-    sesion.state.enemigos[1].x = 50;
-    sesion.state.enemigos[1].y = 80;
-    sesion.state.enemigos[2].x = 8;
-    sesion.state.enemigos[2].y = 0;
+    for (final enemigo in sesion.state.enemigos.skip(1)) {
+      enemigo.x = 50;
+      enemigo.y = 80;
+    }
 
     sesion.apply(const TickPartida());
 
@@ -61,6 +61,34 @@ void main() {
     CollisionSystem(MovementSystem(TerritorySystem())).golpear(sesion.state, jugador);
     expect(jugador.vidas, GameConfig.vidasIniciales - 1);
     expect(jugador.trazando, isFalse);
+  });
+
+  test('Hay dos gatos plomo además del jefe y el negro', () {
+    final sesion = _sesion();
+    final plomos = sesion.state.enemigos.where((e) => e.tipo == TipoEnemigo.flotante).toList();
+    expect(sesion.state.enemigos.first.tipo, TipoEnemigo.jefe);
+    expect(plomos, hasLength(2));
+    expect(plomos[0].x == plomos[1].x && plomos[0].y == plomos[1].y, isFalse);
+  });
+
+  test('El gato negro mira hacia donde corre', () {
+    final sesion = _sesion();
+    final chispa = sesion.state.enemigos.firstWhere((e) => e.tipo == TipoEnemigo.chispa);
+    expect(chispa.mira, 1);
+    for (var i = 0; i < 3000; i++) {
+      sesion.apply(const TickPartida());
+      if (chispa.dx < 0) {
+        break;
+      }
+    }
+    expect(chispa.dx, lessThan(0));
+    expect(chispa.mira, -1);
+    final copia = sesion.state.toJson();
+    expect(copia['enemigos'], isA<List>());
+    final recargado = sesion.state.enemigos
+        .firstWhere((e) => e.tipo == TipoEnemigo.chispa)
+        .toJson();
+    expect(recargado['mira'], -1);
   });
 
   test('Congelar detiene a los enemigos', () {
@@ -143,6 +171,33 @@ void main() {
 
     remoto.applySnapshot(viejo);
     expect(remoto.state.tick, local.state.tick);
+
+    remoto.applySnapshot(local.state.toJson());
+    expect(remoto.state.tick, local.state.tick);
+  });
+
+  test('Un snapshot atrasado no frena al segundo jugador', () {
+    final local = LocalGameSession(
+      asientos: const [AsientoPartida(slot: 0), AsientoPartida(slot: 1)],
+      semilla: 7,
+    );
+    final remoto = SnapshotGameSession(inicial: local.state, slotLocal: 1);
+    final inicio = remoto.state.jugadores[1].y;
+    remoto.apply(const CambiarDireccion(slot: 1, direccion: Direccion.abajo));
+    for (var i = 0; i < GameConfig.ticksPorPaso * 3; i++) {
+      remoto.apply(const TickPartida());
+    }
+    expect(remoto.state.jugadores[1].y, inicio + 3);
+
+    local.applyRemote(const CambiarDireccion(slot: 1, direccion: Direccion.abajo, seq: 1));
+    for (var i = 0; i < GameConfig.ticksPorPaso; i++) {
+      local.apply(const TickPartida());
+    }
+    expect(local.state.jugadores[1].y, lessThan(remoto.state.jugadores[1].y));
+
+    remoto.applySnapshot(local.state.toJson());
+    expect(remoto.state.jugadores[1].y, inicio + 3);
+    expect(remoto.state.jugadores[1].direccion, Direccion.abajo);
   });
 
   test('El invitado mueve su conejo antes del snapshot', () {
